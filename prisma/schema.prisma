@@ -1,0 +1,235 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum LoadType {
+  STRESS
+  SPIKE
+  SOAK
+  VOLUME
+  BREAKPOINT
+}
+
+enum RunStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum MetricType {
+  RESPONSE_TIME
+  THROUGHPUT
+  ERROR_RATE
+  CPU_USAGE
+  MEMORY_USAGE
+  DISK_IO
+  NETWORK_IO
+  DB_CONNECTIONS
+  GC_PAUSE
+  EVENT_LOOP_LAG
+}
+
+enum BottleneckType {
+  CPU_BOUND
+  MEMORY_LEAK
+  DB_QUERY_SLOW
+  DB_CONNECTION_POOL
+  NETWORK_LATENCY
+  GC_PRESSURE
+  EVENT_LOOP_BLOCK
+  THREAD_POOL_EXHAUSTION
+  LOCK_CONTENTION
+  CACHE_MISS
+}
+
+enum RecommendationPriority {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
+model LoadScenario {
+  id              String   @id @default(uuid())
+  name            String
+  description     String?
+  type            LoadType
+  status          RunStatus @default(PENDING)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Load configuration
+  virtualUsers    Int
+  durationSeconds Int
+  rampUpSeconds   Int      @default(0)
+  rampDownSeconds Int      @default(0)
+
+  // Data volume configuration
+  dataVolumeConfig Json?   // { records: 10000, size: "100MB", distribution: "uniform" }
+
+  // Target endpoints to test
+  endpoints       Json     // Array of { path, method, headers, payload, weight }
+
+  // Success criteria
+  assertions      Json?    // Array of { metric, operator, threshold, window }
+
+  // Relations
+  testRuns        TestRun[]
+  tags            ScenarioTag[]
+
+  @@index([type])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model ScenarioTag {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  color     String?  @default("#3B82F6")
+  scenarios LoadScenario[]
+
+  @@map("scenario_tags")
+}
+
+model TestRun {
+  id              String      @id @default(uuid())
+  scenarioId      String
+  scenario        LoadScenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  status          RunStatus   @default(PENDING)
+  startedAt       DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  // Configuration snapshot (for reproducibility)
+  configSnapshot  Json        // Copy of scenario config at run time
+
+  // Results
+  metrics         PerformanceMetric[]
+  bottlenecks     Bottleneck[]
+  recommendations Recommendation[]
+  profilingSessions ProfilingSession[]
+
+  // Comparisons (inverse relations)
+  baselineComparisons TestComparison[] @relation("BaselineRun")
+  compareComparisons  TestComparison[] @relation("CompareRun")
+
+  // Summary
+  summary         Json?       // { avgResponseTime, p95, p99, throughput, errorRate, ... }
+
+  @@index([scenarioId])
+  @@index([status])
+  @@index([startedAt])
+  @@index([createdAt])
+}
+
+model PerformanceMetric {
+  id        String     @id @default(uuid())
+  runId     String
+  run       TestRun    @relation(fields: [runId], references: [id], onDelete: Cascade)
+  type      MetricType
+  timestamp DateTime   @default(now())
+  value     Float
+  labels    Json?      // { endpoint: "/api/users", percentile: "p95", ... }
+  metadata  Json?      // Additional context
+
+  @@index([runId])
+  @@index([runId, type])
+  @@index([timestamp])
+  @@map("performance_metrics")
+}
+
+model Bottleneck {
+  id          String          @id @default(uuid())
+  runId       String
+  run         TestRun         @relation(fields: [runId], references: [id], onDelete: Cascade)
+  type        BottleneckType
+  severity    RecommendationPriority
+  title       String
+  description String
+  location    String?         // e.g., "GET /api/users", "UserService.findAll"
+  evidence    Json?           // { metric: "response_time", value: 5000, threshold: 1000 }
+  detectedAt  DateTime        @default(now())
+  resolvedAt  DateTime?
+  isResolved  Boolean         @default(false)
+
+  @@index([runId])
+  @@index([type])
+  @@index([severity])
+  @@map("bottlenecks")
+}
+
+model Recommendation {
+  id           String                @id @default(uuid())
+  runId        String
+  run          TestRun               @relation(fields: [runId], references: [id], onDelete: Cascade)
+  priority     RecommendationPriority
+  category     String                // "database", "code", "infrastructure", "architecture"
+  title        String
+  description  String
+  impact       String                // Expected impact description
+  effort       String                // "low", "medium", "high"
+  codeRef      String?               // File:line or function name
+  beforeMetric Json?                 // Metric before fix
+  afterMetric  Json?                 // Metric after fix (when verified)
+  status       String                @default("PENDING") // PENDING, IN_PROGRESS, DONE, VERIFIED
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+
+  @@index([runId])
+  @@index([priority])
+  @@index([category])
+  @@map("recommendations")
+}
+
+model ProfilingSession {
+  id          String   @id @default(uuid())
+  runId       String
+  run         TestRun  @relation(fields: [runId], references: [id], onDelete: Cascade)
+  type        String   // "cpu", "heap", "event-loop", "custom"
+  tool        String   // "clinic", "0x", "node --inspect", "custom"
+  startedAt   DateTime @default(now())
+  endedAt     DateTime?
+  status      String   @default("RUNNING") // RUNNING, COMPLETED, FAILED
+  artifacts   Json?    // { flamegraph: "path", report: "path", raw: "path" }
+  config      Json?    // Profiler configuration used
+
+  @@index([runId])
+  @@index([type])
+  @@map("profiling_sessions")
+}
+
+model SystemBaseline {
+  id            String   @id @default(uuid())
+  name          String   @unique
+  description   String?
+  environment   String   // "development", "staging", "production"
+  metrics       Json     // Baseline metrics for comparison
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  isActive      Boolean  @default(true)
+
+  @@map("system_baselines")
+}
+
+model TestComparison {
+  id              String   @id @default(uuid())
+  name            String
+  baselineRunId   String
+  compareRunId    String
+  baselineRun     TestRun  @relation("BaselineRun", fields: [baselineRunId], references: [id], onDelete: Cascade)
+  compareRun      TestRun  @relation("CompareRun", fields: [compareRunId], references: [id], onDelete: Cascade)
+  results         Json     // Comparison results with deltas
+  createdAt       DateTime @default(now())
+
+  @@index([baselineRunId])
+  @@index([compareRunId])
+  @@map("test_comparisons")
+}
