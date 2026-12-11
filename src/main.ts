@@ -26,7 +26,7 @@ async function bootstrap() {
     .setDescription(
       'API for load testing, performance analysis, and optimization recommendations',
     )
-    .setVersion('1.0')
+    .setVersion('2.0 (Secured)')
     .addTag('Scenarios', 'Load test scenario management')
     .addTag('Test Runs', 'Test execution management')
     .addTag('Metrics', 'Performance metrics collection and analysis')
@@ -36,6 +36,7 @@ async function bootstrap() {
       'Baselines & Comparisons',
       'Performance baselines and run comparisons',
     )
+    .addApiKey({ type: 'apiKey', name: 'x-api-key', in: 'header' }, 'x-api-key')
     .build();
 
   const document = SwaggerModule.createDocument(app, config);
@@ -46,8 +47,8 @@ async function bootstrap() {
 
   const port = process.env.PORT ?? 3000;
   await app.listen(port);
-  console.log(`🚀 Application running on http://localhost:${port}`);
-  console.log(`📚 Swagger docs at http://localhost:${port}/api/docs`);
+  console.log('Application running on http://localhost:' + port);
+  console.log('Swagger docs at http://localhost:' + port + '/api/docs');
 }
 
 await bootstrap();

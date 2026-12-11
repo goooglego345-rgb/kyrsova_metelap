@@ -1,5 +1,5 @@
-import { Controller, Get, Post, Put, Body, Param, Query } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiParam } from '@nestjs/swagger';
+import { Controller, Get, Post, Put, Body, Param, Query, UseGuards } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiSecurity } from '@nestjs/swagger';
 import { AnalysisService } from '../../../application/services/analysis.service.js';
 import {
   DetectBottlenecksDto,
@@ -14,24 +14,34 @@ import {
   VerifyRecommendationDto,
   AnalysisSummaryResponseDto,
 } from '../../../application/dto/analysis.dto.js';
+import { Roles, UserRole } from '../../../infrastructure/security/roles.decorator.js';
+import { RolesGuard } from '../../../infrastructure/security/roles.guard.js';
 
 @ApiTags('Analysis')
+@ApiSecurity('x-api-key')
+@UseGuards(RolesGuard)
 @Controller('analysis')
 export class AnalysisController {
   constructor(private readonly analysisService: AnalysisService) {}
 
   @Post('bottlenecks/detect')
+  @Roles(UserRole.ADMIN, UserRole.QA_ENGINEER)
   @ApiOperation({ summary: 'Detect bottlenecks for a test run' })
   @ApiResponse({ status: 200, type: [BottleneckResponseDto] })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden' })
   async detectBottlenecks(@Body() dto: DetectBottlenecksDto) {
     const { bottlenecks } = await this.analysisService.detectBottlenecks(dto);
     return bottlenecks.map((b: any) => this.toBottleneckResponse(b));
   }
 
   @Get('bottlenecks/run/:runId')
+  @Roles(UserRole.ADMIN, UserRole.QA_ENGINEER, UserRole.VIEWER)
   @ApiOperation({ summary: 'Get bottlenecks for a test run' })
   @ApiParam({ name: 'runId', format: 'uuid' })
   @ApiResponse({ status: 200, type: [BottleneckResponseDto] })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden' })
   async getBottlenecks(
     @Param('runId') runId: string,
     @Query() filter: BottleneckFilterDto,
@@ -44,17 +54,23 @@ export class AnalysisController {
   }
 
   @Put('bottlenecks/:id/resolve')
+  @Roles(UserRole.ADMIN, UserRole.QA_ENGINEER)
   @ApiOperation({ summary: 'Mark a bottleneck as resolved' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiResponse({ status: 200, type: BottleneckResponseDto })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden' })
   async resolveBottleneck(@Param('id') id: string) {
     const { bottleneck } = await this.analysisService.resolveBottleneck(id);
     return this.toBottleneckResponse(bottleneck);
   }
 
   @Post('recommendations/generate')
+  @Roles(UserRole.ADMIN, UserRole.QA_ENGINEER)
   @ApiOperation({ summary: 'Generate recommendations for a test run' })
   @ApiResponse({ status: 200, type: [RecommendationResponseDto] })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden' })
   async generateRecommendations(@Body() dto: GenerateRecommendationsDto) {
     const { recommendations } =
       await this.analysisService.generateRecommendations(dto);
@@ -62,9 +78,12 @@ export class AnalysisController {
   }
 
   @Get('recommendations/run/:runId')
+  @Roles(UserRole.ADMIN, UserRole.QA_ENGINEER, UserRole.VIEWER)
   @ApiOperation({ summary: 'Get recommendations for a test run' })
   @ApiParam({ name: 'runId', format: 'uuid' })
   @ApiResponse({ status: 200, type: [RecommendationResponseDto] })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden' })
   async getRecommendations(
     @Param('runId') runId: string,
     @Query() filter: RecommendationFilterDto,
@@ -77,9 +96,12 @@ export class AnalysisController {
   }
 
   @Put('recommendations/:id/start')
+  @Roles(UserRole.ADMIN, UserRole.QA_ENGINEER)
   @ApiOperation({ summary: 'Start implementing a recommendation' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiResponse({ status: 200, type: RecommendationResponseDto })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden' })
   async startRecommendation(@Param('id') id: string) {
     const { recommendation } =
       await this.analysisService.startRecommendation(id);
@@ -87,9 +109,12 @@ export class AnalysisController {
   }
 
   @Put('recommendations/:id/complete')
+  @Roles(UserRole.ADMIN, UserRole.QA_ENGINEER)
   @ApiOperation({ summary: 'Complete a recommendation implementation' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiResponse({ status: 200, type: RecommendationResponseDto })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden' })
   async completeRecommendation(
     @Param('id') id: string,
     @Body() dto: CompleteRecommendationDto,
@@ -100,9 +125,12 @@ export class AnalysisController {
   }
 
   @Put('recommendations/:id/verify')
+  @Roles(UserRole.ADMIN, UserRole.QA_ENGINEER)
   @ApiOperation({ summary: 'Verify a recommendation fix' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiResponse({ status: 200, type: RecommendationResponseDto })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden' })
   async verifyRecommendation(@Param('id') id: string) {
     const { recommendation } =
       await this.analysisService.verifyRecommendation(id);
@@ -110,9 +138,12 @@ export class AnalysisController {
   }
 
   @Get('summary/:runId')
+  @Roles(UserRole.ADMIN, UserRole.QA_ENGINEER, UserRole.VIEWER)
   @ApiOperation({ summary: 'Get analysis summary for a test run' })
   @ApiParam({ name: 'runId', format: 'uuid' })
   @ApiResponse({ status: 200, type: AnalysisSummaryResponseDto })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden' })
   async getSummary(@Param('runId') runId: string) {
     return this.analysisService.getAnalysisSummary(runId);
   }

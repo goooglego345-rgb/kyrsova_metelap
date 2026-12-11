@@ -8,6 +8,7 @@ import {
   IsArray,
   Min,
   Max,
+  IsDate,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { MetricType } from '../../domain/value-objects/metric-type.js';
@@ -51,6 +52,8 @@ export class SingleMetricDto {
   @IsEnum(MetricType)
   type!: MetricType;
 
+  @IsOptional()
+  @IsDate()
   @Type(() => Date)
   timestamp!: Date;
 
